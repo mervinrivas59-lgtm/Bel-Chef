@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pedidos Bel 'Chef</title>
+  <!-- Framework CSS de Tailwind para estilos y diseño responsivo -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans pb-20">
+
+  <!-- Encabezado superior de la app -->
+  <header class="bg-amber-600 text-white p-4 shadow-md text-center sticky top-0 z-10">
+    <h1 class="text-2xl font-bold">🥔 Bel 'Chef</h1>
+    <p class="text-xs opacity-90">Papas Congeladas de Calidad</p>
+  </header>
+
+  <main class="max-w-md mx-auto p-4 space-y-6">
+
+    <!-- Configuración de la Tasa del Día -->
+    <section class="bg-white p-3 rounded-xl shadow border border-gray-200 flex justify-between items-center">
+      <label for="exchange-rate" class="text-xs font-bold text-gray-600">Tasa del día (Bs. / $):</label>
+      <input type="number" id="exchange-rate" value="766.8603" step="0.0001" onchange="calculateTotal()" onkeyup="calculateTotal()"
+             class="w-32 p-1 border border-gray-300 rounded text-right font-bold text-amber-600">
+    </section>
+
+    <!-- Contenedor del Catálogo -->
+    <section>
+      <h2 class="text-lg font-bold text-gray-700 mb-3">Catálogo</h2>
+      <div id="catalog-container" class="space-y-4"></div>
+    </section>
+
+    <!-- Resumen del Pedido -->
+    <section class="bg-white p-4 rounded-xl shadow border border-gray-200">
+      <h2 class="text-lg font-bold text-gray-700 mb-2">Resumen</h2>
+      <div id="order-summary" class="text-sm text-gray-600 mb-3 space-y-1"></div>
+      <hr class="my-2">
+      <div class="space-y-1">
+        <div class="flex justify-between font-semibold text-gray-600">
+          <span>Total USD ($):</span>
+          <span id="total-usd" class="text-gray-800 font-bold">$0.00</span>
+        </div>
+        <div class="flex justify-between text-lg font-bold text-gray-800">
+          <span>Total (BS):</span>
+          <span id="total-bs" class="text-amber-600">Bs. 0.00</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Información de Pago Móvil -->
+    <section class="bg-amber-50 border border-amber-200 p-4 rounded-xl shadow">
+      <h2 class="text-md font-bold text-amber-800 mb-2">💳 Pago Móvil (BNC)</h2>
+      <ul class="text-sm text-amber-900 font-mono space-y-1">
+        <li><strong>Banco:</strong> BNC (0191)</li>
+        <li><strong>Teléfono:</strong> 0414-5743905</li>
+        <li><strong>Cédula:</strong> V-34086274</li>
+        <li class="pt-2 border-t border-amber-200 font-bold text-amber-900">
+          Monto a Transferir: <span id="payment-bs-amount" class="text-amber-700 underline">Bs. 0.00</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Formulario de Entrega -->
+    <section class="bg-white p-4 rounded-xl shadow border border-gray-200 space-y-3">
+      <h2 class="text-lg font-bold text-gray-700">Datos de Entrega</h2>
+      <input type="text" id="client-name" placeholder="Nombre completo" class="w-full p-2 border rounded-lg text-sm">
+      <input type="text" id="client-address" placeholder="Dirección" class="w-full p-2 border rounded-lg text-sm">
+      <input type="text" id="payment-ref" placeholder="Ref. Pago Móvil" class="w-full p-2 border rounded-lg text-sm">
+      
+      <div>
+        <label for="payment-receipt" class="block text-xs text-gray-600 font-semibold mb-1">Comprobante:</label>
+        <input type="file" id="payment-receipt" accept="image/*" onchange="previewImage(event)" class="w-full text-xs">
+        <div id="receipt-preview-container" class="mt-2 hidden text-center">
+          <img id="receipt-preview" src="" alt="Comprobante" class="max-h-40 mx-auto rounded-lg border">
+        </div>
+      </div>
+
+      <button onclick="sendOrder()" class="w-full bg-green-600 text-white font-bold py-3 rounded-xl shadow mt-2">
+        📱 Enviar Pedido
+      </button>
+    </section>
+  </main>
+
+  <!-- Lógica de la aplicación en JavaScript -->
+  <script>
+    // Variables globales de configuración
+    const MY_WHATSAPP_NUMBER = "584145743905";
+    const products = [
+      { id: "p1", name: "Papas Bel 'Chef (1kg)", price: 4.00, desc: "Corte tradicional 9x9mm", image: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=200" },
+      { id: "p2", name: "Papas Bel 'Chef (2.5kg)", price: 32.00, desc: "Corte tradicional 9x9mm", image: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=200" }
+    ];
+    
+    // Carrito de compras que guarda las cantidades
+    const cart = { p1: 0, p2: 0 };
+
+    // Muestra los productos en el HTML
+    function renderCatalog() {
+      const container = document.getElementById('catalog-container');
+      products.forEach(p => {
+        const div = document.createElement('div');
+        div.className = "bg-white p-3 rounded-xl shadow flex gap-3 items-center";
+        div.innerHTML = `
+          <img src="${p.image}" class="w-16 h-16 object-cover rounded-lg">
+          <div class="flex-1">
+            <h3 class="font-bold text-sm">${p.name}</h3>
+            <p class="text-xs text-gray-500">${p.desc}</p>
+            <p class="text-amber-600 font-bold">$${p.price}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="updateQty('${p.id}',-1)" class="px-2 bg-gray-200 rounded">-</button>
+            <span id="qty-${p.id}">0</span>
+            <button onclick="updateQty('${p.id}',1)" class="px-2 bg-amber-500 text-white rounded">+</button>
+          </div>`;
+        container.appendChild(div);
+      });
+    }
+
+    // Actualiza la cantidad seleccionada en el carrito
+    function updateQty(id, change) {
+      if (cart[id] + change >= 0) {
+        cart[id] += change;
+        document.getElementById(`qty-${id}`).innerText = cart[id];
+        calculateTotal();
+      }
+    }
+
+    // Calcula el total en USD y Bolívares
+    function calculateTotal() {
+      let usd = 0;
+      const rate = parseFloat(document.getElementById('exchange-rate').value) || 0;
+      const sum = document.getElementById('order-summary');
+      sum.innerHTML = '';
+      products.forEach(p => {
+        if (cart[p.id] > 0) {
+          usd += cart[p.id] * p.price;
+          sum.innerHTML += `<div class="flex justify-between"><span>${cart[p.id]}x ${p.name}</span><span>$${(cart[p.id]*p.price).toFixed(2)}</span></div>`;
+        }
+      });
+      document.getElementById('total-usd').innerText = `$${usd.toFixed(2)}`;
+      document.getElementById('total-bs').innerText = `Bs. ${(usd * rate).toFixed(2)}`;
+      document.getElementById('payment-bs-amount').innerText = `Bs. ${(usd * rate).toFixed(2)}`;
+      return { usd, rate };
+    }
+
+    // Carga la vista previa de la imagen
+    function previewImage(e) {
+      if (e.target.files && e.target.files[0]) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          document.getElementById('receipt-preview').src = ev.target.result;
+          document.getElementById('receipt-preview-container').classList.remove('hidden');
+        };
+        reader.readAsDataURL(e.target.files[0]);
+      }
+    }
+
+    // Compila la información y la envía por WhatsApp
+    function sendOrder() {
+      const { usd, rate } = calculateTotal();
+      if(usd === 0) return alert("Selecciona productos");
+      const name = document.getElementById('client-name').value;
+      const addr = document.getElementById('client-address').value;
+      const ref = document.getElementById('payment-ref').value;
+      if(!name || !addr || !ref) return alert("Completa los datos");
+      
+      let msg = `🛒 PEDIDO BEL 'CHEF\n👤 ${name}\n📍 ${addr}\n💳 Ref: ${ref}\n📦 Detalle:\n`;
+      products.forEach(p => { if(cart[p.id] > 0) msg += `• ${cart[p.id]}x ${p.name}\n`; });
+      msg += `💰 Total USD: $${usd.toFixed(2)}\n🇻🇪 Total BS: Bs. ${(usd * rate).toFixed(2)}`;
+      
+      window.open(`https://wa.me/${MY_WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    // Inicializa la app al cargar la página
+    renderCatalog();
+  </script>
+</body>
+</html>
